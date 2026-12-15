@@ -11,7 +11,7 @@ public class Player : MonoBehaviour
 
     void Awake()
     {
-        // TODO: hae Health-komponentti
+        // Hae Health-komponentti
         health = GetComponent<Health>();
     }
 
@@ -20,27 +20,36 @@ public class Player : MonoBehaviour
         if (health == null)
         {
             Debug.LogError("Health-komponentti puuttuu");
+            return;
         }
 
-        TakeDamage(1);
+        // Ladataan tallennettu terveys (p‰ivitt‰‰ samalla UI-tekstin)
+        Load();
     }
 
     private void Update()
     {
+        // T-n‰pp‰in v‰hent‰‰ terveytt‰
         if (Keyboard.current.tKey.wasPressedThisFrame)
         {
             TakeDamage(1);
         }
 
+        // H-n‰pp‰in lis‰‰ terveytt‰
         if (Keyboard.current.hKey.wasPressedThisFrame)
         {
             Heal(1);
+        }
+
+        // S-n‰pp‰in tallentaa nykyisen terveyden JSON-tiedostoon
+        if (Keyboard.current.sKey.wasPressedThisFrame)
+        {
+            Save();
         }
     }
 
     public void TakeDamage(int amount)
     {
-        // TODO: v‰henn‰ el‰m‰‰ Healthin kautta
         health.Modify(-amount);
     }
 
@@ -48,14 +57,13 @@ public class Player : MonoBehaviour
     {
         health.Modify(amount);
     }
-    
-    // tallenetaan pelihahmon tilatiedot JSON tiedostoksi
 
+    // Tallennetaan pelihahmon tilatiedot JSON-tiedostoksi
     public void Save()
     {
         Debug.Log("Testi: JSON-tallennus k‰ynniss‰");
 
-        //  Luodaan PlayerData olio
+        // Luodaan PlayerData-olio
         PlayerData playerData = new PlayerData(this);
 
         string json = JsonUtility.ToJson(playerData);
@@ -63,5 +71,28 @@ public class Player : MonoBehaviour
         File.WriteAllText($"{Application.dataPath}/playerData.json", json);
     }
 
-}
+    // Ladataan pelihahmon tilatiedot JSON-tiedostosta
+    public void Load()
+    {
+        string path = $"{Application.dataPath}/playerData.json";
 
+        // Jos tiedostoa ei ole viel‰ olemassa, luodaan se nyt automaattisesti
+        if (!File.Exists(path))
+        {
+            Debug.Log("Tallennustiedostoa ei lˆytynyt, luodaan uusi tiedosto.");
+            Save();
+            return;
+        }
+
+        Debug.Log("Testi: JSON-lataus k‰ynniss‰");
+
+        // Ladataan playerData.json-tiedoston sis‰ltˆ
+        string json = File.ReadAllText(path);
+
+        // Muutetaan JSON-tiedosto PlayerData-olioksi
+        PlayerData playerData = JsonUtility.FromJson<PlayerData>(json);
+
+        // P‰ivitet‰‰n terveys (ja UI-teksti CurrentHealth-ominaisuuden kautta)
+        health.CurrentHealth = playerData.health;
+    }
+}
