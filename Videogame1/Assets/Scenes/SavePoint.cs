@@ -4,13 +4,15 @@ public class SavePoint : MonoBehaviour
 {
     private void OnTriggerEnter(Collider other)
     {
-        // Haetaan Player-komponentti törmäävästä objektista
+        // Check if anything enters the trigger at all
+        Debug.Log("Something entered the save point: " + other.name);
+
         Player player = other.GetComponent<Player>();
 
-        // Jos osuja on pelaaja, kutsutaan Save()-metodia
         if (player != null)
         {
             player.Save();
+            Debug.Log("SavePoint activated! Game saved for: " + other.name);
         }
     }
 }
