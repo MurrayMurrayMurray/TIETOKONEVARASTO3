@@ -1,13 +1,37 @@
 using System.IO;
 using UnityEngine;
 using UnityEngine.InputSystem;
+using TMPro;
 
 /// <summary>
-/// Player vastaa pelaajan toiminnasta (liikkuminen, hyˆkk‰ys).
+/// Player vastaa pelaajan toiminnasta (liikkuminen, hyˆkk‰ys, pisteet).
 /// </summary>
 public class Player : MonoBehaviour
 {
+    [Header("Liikkuminen ja K‰velyhyppy")]
+    [SerializeField] private float moveSpeed = 5f;
+    [SerializeField] private float walkHopHeight = 0.25f; // Kuinka korkealle hahmo pomppaa k‰velless‰
+    [SerializeField] private float walkHopSpeed = 12f;    // Kuinka nopeasti hahmo pomppaa k‰velless‰
+    [SerializeField] private bool invertHorizontal = true; // Korjaa k‰‰nteiset A- ja D-n‰pp‰imet
+
+    [Header("UI-elementit")]
+    [SerializeField] private TextMeshProUGUI scoreText;
+
     private Health health;
+    private float baseY;
+    private float hopTimer;
+    private int score = 0;
+
+    // Ominaisuus, jolla tutkitaan ja muutetaan pisteit‰
+    public int Score
+    {
+        get => score;
+        set
+        {
+            score = value;
+            UpdateScoreText();
+        }
+    }
 
     void Awake()
     {
@@ -23,29 +47,76 @@ public class Player : MonoBehaviour
             return;
         }
 
-        // Ladataan tallennettu terveys (p‰ivitt‰‰ samalla UI-tekstin)
+        // Tallennetaan hahmon l‰htˆkorkeus (maa)
+        baseY = transform.position.y;
+
+        UpdateScoreText();
+
+        // Ladataan tallennetut tilatiedot (p‰ivitt‰‰ samalla UI-tekstit)
         Load();
     }
 
     private void Update()
     {
-        // T-n‰pp‰in v‰hent‰‰ terveytt‰
-        if (Keyboard.current.tKey.wasPressedThisFrame)
+        float moveX = 0f;
+        float moveZ = 0f;
+
+        if (Keyboard.current != null)
         {
-            TakeDamage(1);
+            // Sivuttain (A / D tai Nuoli vasen / oikea)
+            if (Keyboard.current.aKey.isPressed || Keyboard.current.leftArrowKey.isPressed) moveX -= 1f;
+            if (Keyboard.current.dKey.isPressed || Keyboard.current.rightArrowKey.isPressed) moveX += 1f;
+
+            // Eteen ja taakse (W / S tai Nuoli ylˆs / alas)
+            if (Keyboard.current.wKey.isPressed || Keyboard.current.upArrowKey.isPressed) moveZ += 1f;
+            if (Keyboard.current.sKey.isPressed || Keyboard.current.downArrowKey.isPressed) moveZ -= 1f;
+
+            // T-n‰pp‰in v‰hent‰‰ terveytt‰
+            if (Keyboard.current.tKey.wasPressedThisFrame)
+            {
+                TakeDamage(1);
+            }
+
+            // H-n‰pp‰in lis‰‰ terveytt‰
+            if (Keyboard.current.hKey.wasPressedThisFrame)
+            {
+                Heal(1);
+            }
+
+            // S-n‰pp‰in tallentaa nykyisen terveyden ja pisteet JSON-tiedostoon
+            if (Keyboard.current.sKey.wasPressedThisFrame)
+            {
+                Save();
+            }
         }
 
-        // H-n‰pp‰in lis‰‰ terveytt‰
-        if (Keyboard.current.hKey.wasPressedThisFrame)
+        // Korjataan k‰‰nteinen sivuttaissuunta
+        if (invertHorizontal)
         {
-            Heal(1);
+            moveX = -moveX;
+            moveZ = -moveZ;
         }
 
-        // S-n‰pp‰in tallentaa nykyisen terveyden JSON-tiedostoon
-        if (Keyboard.current.sKey.wasPressedThisFrame)
+        Vector3 moveDirection = new Vector3(moveX, 0f, moveZ).normalized;
+
+        // Liikutetaan hahmoa vaakatasossa (X ja Z)
+        Vector3 pos = transform.position + moveDirection * moveSpeed * Time.deltaTime;
+
+        // Pieni pomppiva "k‰velyhyppy"-animaatio kun hahmo liikkuu
+        if (moveDirection.sqrMagnitude > 0.01f)
         {
-            Save();
+            hopTimer += Time.deltaTime * walkHopSpeed;
+            float hopOffset = Mathf.Abs(Mathf.Sin(hopTimer)) * walkHopHeight;
+            pos.y = baseY + hopOffset;
         }
+        else
+        {
+            // Palautetaan hahmo tasaisesti takaisin maahan, kun liikkuminen loppuu
+            hopTimer = 0f;
+            pos.y = Mathf.Lerp(pos.y, baseY, Time.deltaTime * 15f);
+        }
+
+        transform.position = pos;
     }
 
     public void TakeDamage(int amount)
@@ -58,6 +129,23 @@ public class Player : MonoBehaviour
         health.Modify(amount);
     }
 
+    // Lis‰‰ pisteit‰ ja p‰ivitt‰‰ UI-tekstin
+    public void AddScore(int amount)
+    {
+        score += amount;
+        UpdateScoreText();
+        Debug.Log("Score: " + score);
+    }
+
+    // P‰ivitt‰‰ Score-tekstin ruudulle
+    public void UpdateScoreText()
+    {
+        if (scoreText != null)
+        {
+            scoreText.text = "Score: " + score;
+        }
+    }
+
     // Tallennetaan pelihahmon tilatiedot JSON-tiedostoksi
     public void Save()
     {
@@ -65,7 +153,6 @@ public class Player : MonoBehaviour
 
         // Luodaan PlayerData-olio
         PlayerData playerData = new PlayerData(this);
-
         string json = JsonUtility.ToJson(playerData);
 
         File.WriteAllText($"{Application.dataPath}/playerData.json", json);
@@ -92,7 +179,8 @@ public class Player : MonoBehaviour
         // Muutetaan JSON-tiedosto PlayerData-olioksi
         PlayerData playerData = JsonUtility.FromJson<PlayerData>(json);
 
-        // P‰ivitet‰‰n terveys (ja UI-teksti CurrentHealth-ominaisuuden kautta)
+        // P‰ivitet‰‰n terveys ja pisteet (ja UI-tekstit ominaisuuksien kautta)
         health.CurrentHealth = playerData.health;
+        Score = playerData.score;
     }
 }
